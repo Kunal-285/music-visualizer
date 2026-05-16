@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>SoundCanvas — Music Visualizer</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap');
+
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --bg: #000;
+      --text: #e0e0ff;
+      --muted: rgba(255,255,255,0.4);
+      --border: rgba(255,255,255,0.15);
+      --accent: #7c5cfc;
+    }
+
+    body {
+      background: #0a0a0f;
+      color: var(--text);
+      font-family: 'Space Mono', monospace;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      gap: 16px;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 8px;
+    }
+
+    header h1 {
+      font-size: 22px;
+      letter-spacing: .2em;
+      font-weight: 700;
+      color: #fff;
+    }
+
+    header p {
+      font-size: 11px;
+      color: var(--muted);
+      letter-spacing: .15em;
+      margin-top: 4px;
+    }
+
+    #vroot {
+      background: #000;
+      border-radius: 14px;
+      overflow: hidden;
+      position: relative;
+      width: 100%;
+      max-width: 860px;
+      user-select: none;
+      border: 0.5px solid rgba(255,255,255,0.08);
+    }
+
+    #mainC { display: block; width: 100%; cursor: pointer; }
+
+    #uiLayer {
+      position: absolute; top: 0; left: 0;
+      width: 100%; height: 100%;
+      pointer-events: none;
+    }
+
+    #topBar {
+      position: absolute; top: 0; left: 0; right: 0;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 14px 18px; pointer-events: all;
+    }
+
+    #trackName {
+      font-size: 11px; letter-spacing: .15em;
+      color: var(--muted); text-transform: uppercase;
+      max-width: 220px; overflow: hidden;
+      text-overflow: ellipsis; white-space: nowrap;
+    }
+
+    #modeBtns { display: flex; gap: 6px; }
+
+    .mbtn {
+      font-family: 'Space Mono', monospace;
+      font-size: 10px; letter-spacing: .1em;
+      background: rgba(255,255,255,.07);
+      border: 0.5px solid var(--border);
+      color: var(--muted); border-radius: 4px;
+      padding: 5px 10px; cursor: pointer;
+      pointer-events: all; transition: .15s;
+    }
+    .mbtn:hover, .mbtn.on {
+      background: rgba(255,255,255,.15);
+      color: #fff; border-color: rgba(255,255,255,.4);
+    }
+
+    #bottomBar {
+      position: absolute; bottom: 0; left: 0; right: 0;
+      display: flex; align-items: center; gap: 8px;
+      padding: 14px 18px; pointer-events: all; flex-wrap: wrap;
+    }
+
+    .cbtn {
+      font-family: 'Space Mono', monospace;
+      font-size: 10px; letter-spacing: .1em;
+      background: rgba(255,255,255,.08);
+      border: 0.5px solid rgba(255,255,255,.2);
+      color: rgba(255,255,255,.7); border-radius: 4px;
+      padding: 6px 12px; cursor: pointer; transition: .15s; white-space: nowrap;
+    }
+    .cbtn:hover { background: rgba(255,255,255,.15); color: #fff; }
+    #micBtn.on { background: rgba(255,80,80,.25); border-color: rgba(255,80,80,.6); color: #ff8080; }
+    #pauseBtn { display: none; min-width: 64px; }
+    #pauseBtn.on { background: rgba(255,200,50,.15); border-color: rgba(255,200,50,.5); color: #ffd050; }
+
+    #statsRow { display: flex; gap: 10px; margin-left: auto; }
+    .sstat { font-size: 10px; color: rgba(255,255,255,.35); letter-spacing: .08em; }
+    .sstat span { color: rgba(255,255,255,.8); font-size: 12px; }
+
+    #hint {
+      position: absolute; top: 50%; left: 50%;
+      transform: translate(-50%,-50%);
+      text-align: center; pointer-events: none; transition: opacity .5s;
+    }
+    #hint p { font-size: 11px; color: rgba(255,255,255,.25); letter-spacing: .12em; margin-top: 8px; }
+
+    #beatFlash {
+      position: absolute; inset: 0; border-radius: 14px;
+      pointer-events: none; opacity: 0; transition: opacity .05s;
+    }
+
+    #pauseOverlay {
+      position: absolute; inset: 0;
+      display: none; align-items: center;
+      justify-content: center; pointer-events: none;
+    }
+    #pauseOverlay svg { opacity: 0.4; }
+
+    footer {
+      font-size: 10px; color: rgba(255,255,255,.2);
+      letter-spacing: .1em; text-align: center;
+    }
+    footer a { color: rgba(255,255,255,.35); text-decoration: none; }
+    footer a:hover { color: #fff; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>SOUNDCANVAS</h1>
+    <p>real-time music visualizer &mdash; web audio api</p>
+  </header>
+
+  <div id="vroot">
+    <canvas id="mainC" height="420"></canvas>
+    <div id="uiLayer">
+      <div id="topBar">
+        <div id="trackName">no track loaded</div>
+        <div id="modeBtns">
+          <button class="mbtn on" id="m0" onclick="switchMode(0)">tunnel</button>
+          <button class="mbtn"    id="m1" onclick="switchMode(1)">galaxy</button>
+          <button class="mbtn"    id="m2" onclick="switchMode(2)">mirror</button>
+          <button class="mbtn"    id="m3" onclick="switchMode(3)">scope</button>
+        </div>
+      </div>
+
+      <div id="hint">
+        <svg width="48" height="48" viewBox="0 0 48 48" fill="none">
+          <circle cx="24" cy="24" r="22" stroke="rgba(255,255,255,.15)" stroke-width="1"/>
+          <path d="M18 14v20M24 10v28M30 14v20" stroke="rgba(255,255,255,.2)" stroke-width="1.5" stroke-linecap="round"/>
+        </svg>
+        <p>upload audio or tap mic</p>
+      </div>
+
+      <div id="beatFlash"></div>
+
+      <div id="pauseOverlay">
+        <svg width="64" height="64" viewBox="0 0 64 64" fill="none">
+          <circle cx="32" cy="32" r="30" stroke="white" stroke-width="1.5"/>
+          <rect x="20" y="18" width="8" height="28" rx="2" fill="white"/>
+          <rect x="36" y="18" width="8" height="28" rx="2" fill="white"/>
+        </svg>
+      </div>
+
+      <div id="bottomBar">
+        <label id="fileBtn" class="cbtn" for="fileIn">upload track</label>
+        <input type="file" id="fileIn" accept="audio/*" style="display:none">
+        <button id="micBtn" class="cbtn" onclick="toggleMic()">mic</button>
+        <button id="pauseBtn" class="cbtn" onclick="togglePause()">pause</button>
+        <div id="statsRow">
+          <div class="sstat">bass <span id="sBass">—</span></div>
+          <div class="sstat">mid  <span id="sMid">—</span></div>
+          <div class="sstat">hi   <span id="sHi">—</span></div>
+          <div class="sstat">bpm  <span id="sBpm">—</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    built with web audio api &amp; canvas api &nbsp;|&nbsp;
+    bca first year project &nbsp;|&nbsp;
+    <a href="https://github.com" target="_blank">github</a>
+  </footer>
+
+  <script src="visualizer.js"></script>
+</body>
+</html>
